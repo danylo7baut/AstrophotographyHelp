@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Astro Sky & Exposure Planner</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root, body.mode-red {
+      --bg-app: #080101;
+      --bg-card: #140404;
+      --bg-input: #1f0808;
+      --border: #420d0d;
+      --text: #ff7373;
+      --text-sec: #d14747;
+      --text-mut: #8f2b2b;
+      --accent: #ef4444;
+      --accent-text: #ffffff;
+      --badge-go-bg: rgba(239, 68, 68, 0.2);
+      --badge-go-text: #fca5a5;
+    }
+    body.mode-dark {
+      --bg-app: #0f172a;
+      --bg-card: #1e293b;
+      --bg-input: #0f172a;
+      --border: #334155;
+      --text: #f8fafc;
+      --text-sec: #94a3b8;
+      --text-mut: #64748b;
+      --accent: #38bdf8;
+      --accent-text: #0f172a;
+      --badge-go-bg: rgba(16, 185, 129, 0.2);
+      --badge-go-text: #6ee7b7;
+    }
+    body { background-color: var(--bg-app); color: var(--text); }
+    .card { background-color: var(--bg-card); border: 1px solid var(--border); border-radius: 0.75rem; }
+    .input { background-color: var(--bg-input); border: 1px solid var(--border); color: var(--text); border-radius: 0.5rem; }
+    .btn-main { background-color: var(--accent); color: var(--accent-text); border-radius: 0.5rem; font-weight: 600; }
+  </style>
+</head>
+<body class="mode-red min-h-screen font-sans p-3 sm:p-6 max-w-4xl mx-auto space-y-4">
+  <!-- Header & Display Switcher -->
+  <header class="card p-4 flex justify-between items-center">
+    <div>
+      <h1 id="appTitle" class="text-xl font-bold">Astro Sky Planner</h1>
+      <p id="appSubtitle" class="text-xs text-[var(--text-sec)]">Automatic Spec Lookup &amp; Sky Planner</p>
+    </div>
+    <button id="themeToggle" class="px-3 py-1.5 text-xs font-mono border border-[var(--border)] rounded-md">
+      Night Vision (Red)
+    </button>
+  </header>
+
+  <!-- Location Bar -->
+  <section class="card p-4 space-y-3">
+    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+      <div>
+        <div class="text-xs font-mono uppercase text-[var(--text-mut)]">Active Target Location</div>
+        <div id="locName" class="text-lg font-bold">Detecting location...</div>
+      </div>
+      <div id="locMethod" class="text-xs font-mono px-2.5 py-1 rounded-full border border-[var(--border)] text-[var(--text-sec)]">
+        IP Geo Mode
+      </div>
+    </div>
+
+    <div class="flex flex-col sm:flex-row gap-2 pt-1">
+      <input id="citySearchInput" type="text" placeholder="Enter city (e.g. Paphos, Troodos, London)" class="input px-3 py-2 text-xs sm:text-sm flex-1" />
+      <div class="flex gap-2">
+        <button id="searchBtn" class="btn-main px-4 py-2 text-xs sm:text-sm">Search City</button>
+        <button id="autoLocBtn" class="px-3 py-2 text-xs border border-[var(--border)] rounded-md">Auto IP/GPS</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sky Weather Summary -->
+  <section class="card p-4 space-y-4">
+    <div class="flex justify-between items-center border-b border-[var(--border)] pb-2">
+      <h2 class="text-base font-bold">Current Sky Conditions</h2>
+      <span id="skyRatingBadge" class="px-3 py-0.5 rounded-full text-xs font-mono font-bold" style="background:var(--badge-go-bg); color:var(--badge-go-text)">
+        --
+      </span>
+    </div>
+
+    <!-- Photo Possibility Indicator (Shown after location is set/updated) -->
+    <div id="photoIndicator" class="hidden p-3 rounded-lg border text-sm font-mono font-semibold flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+      <span id="photoIndicatorLabel">Waiting for location weather...</span>
+      <span id="photoIndicatorReason" class="text-xs opacity-90"></span>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+      <div class="p-2 border border-[var(--border)] rounded-lg">
+        <div class="text-[11px] font-mono text-[var(--text-mut)]">TOTAL CLOUD</div>
+        <div id="valCloud" class="text-xl font-bold font-mono">--%</div>
+      </div>
+      <div class="p-2 border border-[var(--border)] rounded-lg">
+        <div class="text-[11px] font-mono text-[var(--text-mut)]">LOW / MID / HIGH</div>
+        <div id="valLayers" class="text-sm font-bold font-mono mt-1">-- / -- / --</div>
+      </div>
+      <div class="p-2 border border-[var(--border)] rounded-lg">
+        <div class="text-[11px] font-mono text-[var(--text-mut)]">DEW POINT SPREAD</div>
+        <div id="valDewSpread" class="text-xl font-bold font-mono">--°C</div>
+      </div>
+      <div class="p-2 border border-[var(--border)] rounded-lg">
+        <div class="text-[11px] font-mono text-[var(--text-mut)]">HUMIDITY</div>
+        <div id="valHumidity" class="text-xl font-bold font-mono">--%</div>
+      </div>
+    </div>
+
+    <div id="dewAdvice" class="text-xs text-[var(--text-sec)] bg-[var(--bg-input)] p-2.5 rounded-md font-mono">
+      Checking atmosphere for lens condensation risk...
+    </div>
+  </section>
+
+  <!-- Camera Spec Detector & Calculator -->
+  <section class="card p-4 space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-[var(--border)] pb-2">
+      <h2 id="calcHeading" class="text-base font-bold">NPF &amp; Exposure Calculator</h2>
+      <span id="activeCameraBadge" class="text-xs font-mono text-[var(--text-sec)]">Lumix GX9 (MFT • 3.34 µm)</span>
+    </div>
+
+    <!-- Free-text Model Lookup Input -->
+    <div class="space-y-2">
+      <label for="cameraSearchInput" class="block text-xs font-mono text-[var(--text-sec)]">TYPE ANY CAMERA OR PHONE MODEL</label>
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input id="cameraSearchInput" type="text" placeholder="e.g. Lumix GX9, Sony A7IV, iPhone 15 Pro, Galaxy S23, Canon R6" class="input px-3 py-2 text-xs sm:text-sm flex-1 font-mono" />
+        <button id="detectBtn" class="btn-main px-4 py-2 text-xs sm:text-sm shrink-0">Detect Specs</button>
+      </div>
+      <div id="lookupStatus" class="text-xs font-mono text-[var(--text-sec)]">
+        Type a model name to auto-detect crop factor and pixel pitch.
+      </div>
+    </div>
+
+    <!-- Manual / Detected Spec Overrides -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[var(--bg-input)] p-3 rounded-lg border border-[var(--border)]">
+      <div>
+        <label for="calcCrop" class="block text-xs font-mono text-[var(--text-sec)] mb-1">CROP FACTOR (vs 35mm FF)</label>
+        <input id="calcCrop" type="number" value="2.0" min="0.5" max="15" step="0.01" class="input px-3 py-2 text-sm font-mono w-full" />
+      </div>
+      <div>
+        <label for="calcPitch" class="block text-xs font-mono text-[var(--text-sec)] mb-1">PIXEL PITCH (µm)</label>
+        <input id="calcPitch" type="number" value="3.34" min="0.1" max="25" step="0.01" class="input px-3 py-2 text-sm font-mono w-full" />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div>
+        <label for="calcFL" class="block text-xs font-mono text-[var(--text-sec)] mb-1">FOCAL LENGTH (Actual mm)</label>
+        <div class="flex gap-2">
+          <input id="calcFL" type="number" value="14" min="1" max="800" step="0.1" class="input px-3 py-2 text-sm font-mono w-full" />
+          <span class="text-xs font-mono self-center shrink-0 text-[var(--text-mut)]" id="calcEquiv">28mm eq.</span>
+        </div>
+      </div>
+
+      <div>
+        <label for="calcAperture" class="block text-xs font-mono text-[var(--text-sec)] mb-1">APERTURE (f/stop)</label>
+        <select id="calcAperture" class="input px-3 py-2 text-sm font-mono w-full">
+          <option value="1.4">f/1.4</option>
+          <option value="1.7" selected>f/1.7</option>
+          <option value="1.8">f/1.8</option>
+          <option value="2.0">f/2.0</option>
+          <option value="2.8">f/2.8</option>
+          <option value="3.5">f/3.5</option>
+          <option value="4.0">f/4.0</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="calcPhoneMode" class="block text-xs font-mono text-[var(--text-sec)] mb-1">CAPTURE MODE</label>
+        <select id="calcPhoneMode" class="input px-3 py-2 text-sm font-mono w-full">
+          <option value="camera" selected>Dedicated Camera / RAW</option>
+          <option value="phone_pro">Phone Pro / RAW Mode</option>
+          <option value="phone_night">Phone Night / Stacked Mode</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+      <div class="p-3 border border-[var(--border)] rounded-lg">
+        <div class="text-[11px] font-mono text-[var(--text-mut)]">NPF MAX SHUTTER</div>
+        <div id="resNPF" class="text-2xl font-bold font-mono text-[var(--accent)]">-- s</div>
+        <div id="resNPFSub" class="text-[10px] text-[var(--text-sec)]">Pinpoint star limit</div>
+      </div>
+      <div class="p-3 border border-[var(--border)] rounded-lg">
+        <div class="text-[11px] font-mono text-[var(--text-mut)]">500 RULE REF</div>
+        <div id="res500" class="text-2xl font-bold font-mono">-- s</div>
+        <div id="res500Sub" class="text-[10px] text-[var(--text-sec)]">500 ÷ Equivalent FL</div>
+      </div>
+      <div class="p-3 border border-[var(--border)] rounded-lg col-span-2 sm:col-span-1">
+        <div class="text-[11px] font-mono text-[var(--text-mut)]">REC ISO</div>
+        <div id="resISO" class="text-2xl font-bold font-mono">ISO 1600</div>
+        <div id="resISOSub" class="text-[10px] text-[var(--text-sec)]">Optimal dynamic range</div>
+      </div>
+    </div>
+
+    <!-- Quick Camera / Phone Checklist Summary -->
+    <div id="fieldChecklist" class="text-xs text-[var(--text-sec)] space-y-1 bg-[var(--bg-input)] p-3 rounded-md">
+      <div id="checklistTitle" class="font-bold text-[var(--text)]">Focus &amp; Tripod Checklist:</div>
+      <div id="step1">1. Set to <b>MF</b> &#8594; Use Live View Magnification &amp; Focus Peaking on a bright star.</div>
+      <div id="step2">2. Turn OFF <b>Stabilizer (IBIS / OIS)</b> when mounted on a tripod.</div>
+      <div id="step3">3. Use <b>Electronic / Silent Shutter &amp; 2s Self-Timer</b> to prevent mechanical vibration blur.</div>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      const CAMERA_DATABASE = [
+        { names: ['gx9', 'lumix gx9', 'panasonic gx9'], shortName: 'Lumix GX9', crop: 2.0, pitch: 3.34, isPhone: false, fl: 14 },
+        { names: ['gx85', 'gx80', 'lumix gx85'], shortName: 'Lumix GX85', crop: 2.0, pitch: 3.75, isPhone: false, fl: 14 },
+        { names: ['gh5', 'lumix gh5'], shortName: 'Lumix GH5', crop: 2.0, pitch: 3.34, isPhone: false, fl: 12 },
+        { names: ['gh6', 'lumix gh6'], shortName: 'Lumix GH6', crop: 2.0, pitch: 3.00, isPhone: false, fl: 12 },
+        { names: ['g9', 'lumix g9'], shortName: 'Lumix G9', crop: 2.0, pitch: 3.34, isPhone: false, fl: 12 },
+        { names: ['a7iv', 'a74', 'sony a7iv', 'sony a7 iv'], shortName: 'Sony A7 IV', crop: 1.0, pitch: 5.10, isPhone: false, fl: 24 },
+        { names: ['a7iii', 'a73', 'sony a7iii', 'sony a7 iii'], shortName: 'Sony A7 III', crop: 1.0, pitch: 5.93, isPhone: false, fl: 24 },
+        { names: ['a7rv', 'a7r5', 'sony a7rv', 'sony a7r v'], shortName: 'Sony A7R V', crop: 1.0, pitch: 3.76, isPhone: false, fl: 14 },
+        { names: ['a7riv', 'a7r4', 'sony a7riv'], shortName: 'Sony A7R IV', crop: 1.0, pitch: 3.76, isPhone: false, fl: 14 },
+        { names: ['a7siii', 'a7s3', 'sony a7siii'], shortName: 'Sony A7S III', crop: 1.0, pitch: 8.40, isPhone: false, fl: 24 },
+        { names: ['a6400', 'sony a6400'], shortName: 'Sony A6400', crop: 1.5, pitch: 3.92, isPhone: false, fl: 16 },
+        { names: ['a6700', 'sony a6700'], shortName: 'Sony A6700', crop: 1.5, pitch: 3.76, isPhone: false, fl: 16 },
+        { names: ['r6', 'canon r6', 'canon eos r6'], shortName: 'Canon EOS R6', crop: 1.0, pitch: 6.56, isPhone: false, fl: 24 },
+        { names: ['r6 mark ii', 'r6ii', 'canon r6ii'], shortName: 'Canon EOS R6 II', crop: 1.0, pitch: 6.00, isPhone: false, fl: 24 },
+        { names: ['r5', 'canon r5', 'canon eos r5'], shortName: 'Canon EOS R5', crop: 1.0, pitch: 4.39, isPhone: false, fl: 15 },
+        { names: ['r7', 'canon r7'], shortName: 'Canon EOS R7', crop: 1.6, pitch: 3.20, isPhone: false, fl: 16 },
+        { names: ['90d', 'canon 90d'], shortName: 'Canon 90D', crop: 1.6, pitch: 3.20, isPhone: false, fl: 18 },
+        { names: ['m50', 'canon m50'], shortName: 'Canon M50', crop: 1.6, pitch: 3.72, isPhone: false, fl: 22 },
+        { names: ['z6', 'z6ii', 'nikon z6'], shortName: 'Nikon Z6 II', crop: 1.0, pitch: 5.94, isPhone: false, fl: 24 },
+        { names: ['z7', 'z7ii', 'nikon z7'], shortName: 'Nikon Z7 II', crop: 1.0, pitch: 4.35, isPhone: false, fl: 14 },
+        { names: ['z8', 'z9', 'nikon z8', 'nikon z9'], shortName: 'Nikon Z8/Z9', crop: 1.0, pitch: 4.35, isPhone: false, fl: 20 },
+        { names: ['z50', 'nikon z50'], shortName: 'Nikon Z50', crop: 1.5, pitch: 4.22, isPhone: false, fl: 16 },
+        { names: ['d850', 'nikon d850'], shortName: 'Nikon D850', crop: 1.0, pitch: 4.35, isPhone: false, fl: 14 },
+        { names: ['d7500', 'nikon d7500'], shortName: 'Nikon D7500', crop: 1.5, pitch: 4.22, isPhone: false, fl: 18 },
+        { names: ['xt4', 'x-t4', 'fuji xt4'], shortName: 'Fujifilm X-T4', crop: 1.5, pitch: 3.76, isPhone: false, fl: 16 },
+        { names: ['xt5', 'x-t5', 'fuji xt5'], shortName: 'Fujifilm X-T5', crop: 1.5, pitch: 3.04, isPhone: false, fl: 16 },
+        { names: ['xs10', 'x-s10', 'fuji xs10'], shortName: 'Fujifilm X-S10', crop: 1.5, pitch: 3.76, isPhone: false, fl: 16 },
+        { names: ['iphone 15 pro', 'iphone 15 pro max'], shortName: 'iPhone 15 Pro', crop: 5.4, pitch: 1.22, isPhone: true, fl: 6.86 },
+        { names: ['iphone 14 pro', 'iphone 14 pro max'], shortName: 'iPhone 14 Pro', crop: 5.5, pitch: 1.22, isPhone: true, fl: 6.86 },
+        { names: ['iphone 13 pro', 'iphone 13 pro max'], shortName: 'iPhone 13 Pro', crop: 6.8, pitch: 1.90, isPhone: true, fl: 5.7 },
+        { names: ['iphone 15', 'iphone 15 plus'], shortName: 'iPhone 15', crop: 6.0, pitch: 1.00, isPhone: true, fl: 5.96 },
+        { names: ['iphone 14', 'iphone 13', 'iphone 12'], shortName: 'iPhone 12/13/14', crop: 7.0, pitch: 1.70, isPhone: true, fl: 5.1 },
+        { names: ['s23 ultra', 'galaxy s23 ultra', 's24 ultra'], shortName: 'Galaxy S23/S24 Ultra', crop: 5.3, pitch: 0.60, isPhone: true, fl: 6.3 },
+        { names: ['s22 ultra', 'galaxy s22 ultra'], shortName: 'Galaxy S22 Ultra', crop: 5.3, pitch: 0.80, isPhone: true, fl: 6.4 },
+        { names: ['s23', 's23+', 's24', 'galaxy s23'], shortName: 'Galaxy S23/S24', crop: 6.0, pitch: 1.00, isPhone: true, fl: 5.4 },
+        { names: ['pixel 8 pro', 'pixel 8'], shortName: 'Google Pixel 8 Pro', crop: 5.4, pitch: 1.20, isPhone: true, fl: 6.9 },
+        { names: ['pixel 7 pro', 'pixel 7'], shortName: 'Google Pixel 7 Pro', crop: 5.4, pitch: 1.20, isPhone: true, fl: 6.8 },
+        { names: ['pixel 6 pro', 'pixel 6'], shortName: 'Google Pixel 6', crop: 5.4, pitch: 1.20, isPhone: true, fl: 6.8 }
+      ];
+
+      const state = {
+        theme: 'red',
+        lat: 34.772,
+        lon: 32.4297,
+        city: 'Paphos, Cyprus',
+        activeCamName: 'Lumix GX9',
+        isPhone: false,
+        locationSetByUser: false,
+      };
+
+      const els = {
+        themeToggle: document.getElementById('themeToggle'),
+        appTitle: document.getElementById('appTitle'),
+        appSubtitle: document.getElementById('appSubtitle'),
+        locName: document.getElementById('locName'),
+        locMethod: document.getElementById('locMethod'),
+        citySearchInput: document.getElementById('citySearchInput'),
+        searchBtn: document.getElementById('searchBtn'),
+        autoLocBtn: document.getElementById('autoLocBtn'),
+        valCloud: document.getElementById('valCloud'),
+        valLayers: document.getElementById('valLayers'),
+        valDewSpread: document.getElementById('valDewSpread'),
+        valHumidity: document.getElementById('valHumidity'),
+        skyRatingBadge: document.getElementById('skyRatingBadge'),
+        photoIndicator: document.getElementById('photoIndicator'),
+        photoIndicatorLabel: document.getElementById('photoIndicatorLabel'),
+        photoIndicatorReason: document.getElementById('photoIndicatorReason'),
+        dewAdvice: document.getElementById('dewAdvice'),
+        calcHeading: document.getElementById('calcHeading'),
+        activeCameraBadge: document.getElementById('activeCameraBadge'),
+        cameraSearchInput: document.getElementById('cameraSearchInput'),
+        detectBtn: document.getElementById('detectBtn'),
+        lookupStatus: document.getElementById('lookupStatus'),
+        calcCrop: document.getElementById('calcCrop'),
+        calcPitch: document.getElementById('calcPitch'),
+        calcFL: document.getElementById('calcFL'),
+        calcEquiv: document.getElementById('calcEquiv'),
+        calcAperture: document.getElementById('calcAperture'),
+        calcPhoneMode: document.getElementById('calcPhoneMode'),
+        resNPF: document.getElementById('resNPF'),
+        resNPFSub: document.getElementById('resNPFSub'),
+        res500: document.getElementById('res500'),
+        res500Sub: document.getElementById('res500Sub'),
+        resISO: document.getElementById('resISO'),
+        resISOSub: document.getElementById('resISOSub'),
+        checklistTitle: document.getElementById('checklistTitle'),
+        step1: document.getElementById('step1'),
+        step2: document.getElementById('step2'),
+        step3: document.getElementById('step3'),
+      };
+
+      function detectCameraSpecs(query) {
+        const q = query.toLowerCase().trim();
+        if (!q) return null;
+
+        for (const item of CAMERA_DATABASE) {
+          if (item.names.some(name => q.includes(name))) {
+            return { ...item, source: 'database' };
+          }
+        }
+
+        let crop = 1.0;
+        let pitch = 4.5;
+        let isPhone = false;
+        let shortName = query.trim();
+
+        if (q.includes('iphone') || q.includes('galaxy') || q.includes('pixel') || q.includes('phone') || q.includes('xiaomi') || q.includes('huawei')) {
+          isPhone = true;
+          crop = 6.0;
+          pitch = 1.20;
+          if (q.includes('ultra') || q.includes('pro') || q.includes('200mp') || q.includes('108mp')) {
+            pitch = 0.80;
+          }
+        } else if (q.includes('micro 4/3') || q.includes('mft') || q.includes('lumix g') || q.includes('olympus') || q.includes('om-1') || q.includes('om-5')) {
+          crop = 2.0;
+          pitch = 3.34;
+        } else if (q.includes('aps-c') || q.includes('apsc') || q.includes('fuji') || q.includes('a6') || q.includes('canon m') || q.includes('rebel')) {
+          crop = q.includes('canon') ? 1.6 : 1.5;
+          pitch = 3.80;
+        } else if (q.includes('medium format') || q.includes('gfx') || q.includes('hasselblad')) {
+          crop = 0.79;
+          pitch = 3.76;
+        } else {
+          crop = 1.0;
+          pitch = 5.0;
+        }
+
+        return {
+          names: [q],
+          shortName: shortName.toUpperCase(),
+          crop,
+          pitch,
+          isPhone,
+          source: 'detected'
+        };
+      }
+
+      function handleCameraSearch() {
+        const query = els.cameraSearchInput.value;
+        const result = detectCameraSpecs(query);
+
+        if (result) {
+          state.activeCamName = result.shortName;
+          state.isPhone = result.isPhone;
+          els.calcCrop.value = result.crop;
+          els.calcPitch.value = result.pitch;
+          if (result.fl) els.calcFL.value = result.fl;
+
+          if (result.isPhone) {
+            els.calcPhoneMode.value = 'phone_pro';
+          } else {
+            els.calcPhoneMode.value = 'camera';
+          }
+
+          els.lookupStatus.textContent = result.source === 'database'
+            ? `✓ Identified ${result.shortName} (Database): ${result.crop}× Crop, ${result.pitch} µm Pixel Pitch.`
+            : `⚡ Estimated ${result.shortName}: ${result.crop}× Crop, ${result.pitch} µm Pitch (Editable below).`;
+
+          updateCalculator();
+        } else {
+          els.lookupStatus.textContent = 'Type a model name above to auto-detect specs.';
+        }
+      }
+
+      function loadSavedLocation() {
+        const saved = localStorage.getItem('gx9_astro_loc');
+        if (saved) {
+          try {
+            const parsed = JSON.parse(saved);
+            state.lat = parsed.lat;
+            state.lon = parsed.lon;
+            state.city = parsed.city;
+            els.locMethod.textContent = 'Saved Memory';
+            return true;
+          } catch (e) {}
+        }
+        return false;
+      }
+
+      function saveLocation(lat, lon, city) {
+        state.lat = lat;
+        state.lon = lon;
+        state.city = city;
+        localStorage.setItem('gx9_astro_loc', JSON.stringify({ lat, lon, city }));
+      }
+
+      async function detectIPLocation(fromUserAction = false) {
+        if (fromUserAction) state.locationSetByUser = true;
+        els.locName.textContent = 'Locating via IP network...';
+        try {
+          const res = await fetch('https://ipapi.co/json/');
+          if (!res.ok) throw new Error('IP lookup failed');
+          const data = await res.json();
+          saveLocation(data.latitude, data.longitude, `${data.city}, ${data.country_name}`);
+          els.locMethod.textContent = 'IP Auto-Detect';
+          fetchWeather();
+        } catch (e) {
+          saveLocation(34.7720, 32.4297, 'Paphos, Cyprus');
+          els.locMethod.textContent = 'Default Fallback';
+          fetchWeather();
+        }
+      }
+
+      async function searchCity(query) {
+        if (!query.trim()) return;
+        state.locationSetByUser = true;
+        els.locName.textContent = `Searching "${query}"...`;
+        try {
+          const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=1`);
+          const data = await res.json();
+          if (data.results && data.results.length > 0) {
+            const r = data.results[0];
+            const name = `${r.name}, ${r.country || ''}`;
+            saveLocation(r.latitude, r.longitude, name);
+            els.locMethod.textContent = 'Search Saved';
+            fetchWeather();
+          } else {
+            els.locName.textContent = 'City not found. Using current location.';
+          }
+        } catch (e) {
+          els.locName.textContent = 'Search failed. Using current location.';
+        }
+      }
+
+      function updatePhotoIndicator(cloud, spread) {
+        if (!state.locationSetByUser) {
+          els.photoIndicator.classList.add('hidden');
+          return;
+        }
+
+        els.photoIndicator.classList.remove('hidden');
+
+        if (cloud < 20 && spread > 2.0) {
+          els.photoIndicator.className = 'p-3 rounded-lg border text-sm font-mono font-semibold flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 bg-emerald-950/50 border-emerald-500/60 text-emerald-300';
+          els.photoIndicatorLabel.textContent = '● CAN TAKE PICTURES — Clear skies & low fog risk';
+          els.photoIndicatorReason.textContent = `Cloud ${cloud}% • Dew spread ${spread}°C`;
+        } else if (cloud < 50 && spread > 1.2) {
+          els.photoIndicator.className = 'p-3 rounded-lg border text-sm font-mono font-semibold flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 bg-amber-950/50 border-amber-500/60 text-amber-300';
+          els.photoIndicatorLabel.textContent = '◐ LIMITED PICTURES — Partial clouds or moderate dew risk';
+          els.photoIndicatorReason.textContent = `Cloud ${cloud}% • Dew spread ${spread}°C`;
+        } else {
+          els.photoIndicator.className = 'p-3 rounded-lg border text-sm font-mono font-semibold flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 bg-rose-950/50 border-rose-500/60 text-rose-300';
+          els.photoIndicatorLabel.textContent = '● CANNOT TAKE PICTURES — Heavy clouds or high fog risk';
+          els.photoIndicatorReason.textContent = `Cloud ${cloud}% • Dew spread ${spread}°C`;
+        }
+      }
+
+      async function fetchWeather() {
+        els.locName.textContent = state.city;
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${state.lat}&longitude=${state.lon}&current=temperature_2m,relative_humidity_2m,dew_point_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high`;
+
+        try {
+          const res = await fetch(url);
+          const data = await res.json();
+          const curr = data.current;
+
+          const cloud = Math.round(curr.cloud_cover);
+          const low = Math.round(curr.cloud_cover_low);
+          const mid = Math.round(curr.cloud_cover_mid);
+          const high = Math.round(curr.cloud_cover_high);
+          const temp = curr.temperature_2m;
+          const dew = curr.dew_point_2m;
+          const spread = Number((temp - dew).toFixed(1));
+          const humidity = Math.round(curr.relative_humidity_2m);
+
+          els.valCloud.textContent = `${cloud}%`;
+          els.valLayers.textContent = `${low} / ${mid} / ${high}%`;
+          els.valDewSpread.textContent = `${spread}°C`;
+          els.valHumidity.textContent = `${humidity}%`;
+
+          if (cloud < 20 && spread > 3.0) {
+            els.skyRatingBadge.textContent = 'EXCELLENT CLEAR SKY';
+          } else if (cloud < 50 && spread > 1.5) {
+            els.skyRatingBadge.textContent = 'MARGINAL SKY';
+          } else {
+            els.skyRatingBadge.textContent = 'POOR / CLOUDY SKY';
+          }
+
+          updatePhotoIndicator(cloud, spread);
+
+          if (spread <= 1.5) {
+            els.dewAdvice.textContent = '⚠️ Dew point spread < 1.5°C: High risk of lens fogging! Use a dew heater or wrap.';
+          } else {
+            els.dewAdvice.textContent = '✓ Dew spread is healthy. Front element should remain clear of fog.';
+          }
+        } catch (e) {
+          els.skyRatingBadge.textContent = 'FORECAST OFFLINE';
+          if (state.locationSetByUser) {
+            els.photoIndicator.classList.remove('hidden');
+            els.photoIndicator.className = 'p-3 rounded-lg border text-sm font-mono font-semibold flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 border-[var(--border)] bg-[var(--bg-input)] text-[var(--text-sec)]';
+            els.photoIndicatorLabel.textContent = '○ WEATHER UNAVAILABLE — Cannot verify sky conditions';
+            els.photoIndicatorReason.textContent = 'Check connection';
+          }
+        }
+      }
+
+      function updateChecklist(camName, crop, captureMode) {
+        const isPhone = state.isPhone || crop >= 4.0 || captureMode !== 'camera';
+        if (isPhone) {
+          els.checklistTitle.textContent = `${camName} Focus & Mount Checklist:`;
+          els.step1.innerHTML = '1. Lock focus at <b>Infinity (∞)</b> in Pro/RAW mode using a bright star or distant light.';
+          els.step2.innerHTML = '2. Use a <b>tripod &amp; phone clamp</b>; disable OIS/stabilization if the camera app allows it.';
+          els.step3.innerHTML = captureMode === 'phone_night'
+            ? '3. Use <b>Night / Astro multi-frame stacking</b> and a <b>2s–5s timer</b> so hand taps settle.'
+            : '3. Shoot <b>RAW (.dng)</b> with a <b>2s–5s self-timer</b> or remote shutter to avoid touch blur.';
+        } else {
+          els.checklistTitle.textContent = `${camName} Focus & Tripod Checklist:`;
+          els.step1.innerHTML = '1. Set to <b>MF</b> &#8594; Use Live View Magnification &amp; Focus Peaking on a bright star.';
+          els.step2.innerHTML = '2. Turn OFF <b>Stabilizer (IBIS / OIS)</b> when mounted on a tripod.';
+          els.step3.innerHTML = '3. Use <b>Electronic / Silent Shutter &amp; 2s Self-Timer</b> to prevent mechanical vibration blur.';
+        }
+      }
+
+      function updateCalculator() {
+        const crop = Math.max(0.5, Number(els.calcCrop.value) || 2.0);
+        const pitch = Math.max(0.1, Number(els.calcPitch.value) || 3.34);
+        const captureMode = els.calcPhoneMode.value;
+        const fl = Math.max(0.5, Number(els.calcFL.value) || 14);
+        const fStop = Number(els.calcAperture.value) || 1.7;
+        const equiv = fl * crop;
+        const camName = state.activeCamName || 'Custom Camera';
+
+        els.appTitle.textContent = `${camName} Sky Planner`;
+        els.appSubtitle.textContent = `${crop.toFixed(2)}× Crop • ${pitch.toFixed(2)} µm Pitch • Sky Planner`;
+        els.calcHeading.textContent = `${camName} Exposure Calculator`;
+        els.activeCameraBadge.textContent = `${camName} (${crop.toFixed(1)}× • ${pitch.toFixed(2)} µm)`;
+        els.calcEquiv.textContent = `${equiv.toFixed(0)}mm eq.`;
+
+        const npf = (35 * fStop + 30 * pitch) / fl;
+        const rule500 = 500 / equiv;
+
+        els.resNPF.textContent = `${npf.toFixed(1)} s`;
+        els.resNPFSub.textContent = `Pinpoint stars (${pitch.toFixed(2)} µm pitch)`;
+        els.res500.textContent = `${rule500.toFixed(1)} s`;
+        els.res500Sub.textContent = `500 ÷ (${fl} × ${crop.toFixed(1)})`;
+
+        if (captureMode === 'phone_night') {
+          els.resISO.textContent = 'Auto / 800–3200';
+          els.resISOSub.textContent = 'Multi-frame stack mode';
+        } else if (state.isPhone || crop >= 4.0) {
+          els.resISO.textContent = fStop <= 1.8 ? 'ISO 800–1600' : 'ISO 1600–3200';
+          els.resISOSub.textContent = 'Keep RAW ISO clean';
+        } else {
+          els.resISO.textContent = fStop <= 2.0 ? 'ISO 1600' : 'ISO 3200';
+          els.resISOSub.textContent = 'Optimal dynamic range';
+        }
+
+        updateChecklist(camName, crop, captureMode);
+      }
+
+      els.themeToggle.addEventListener('click', () => {
+        state.theme = state.theme === 'red' ? 'dark' : 'red';
+        document.body.className = state.theme === 'red' ? 'mode-red' : 'mode-dark';
+        els.themeToggle.textContent = state.theme === 'red' ? 'Night Vision (Red)' : 'Standard Dark';
+      });
+
+      els.searchBtn.addEventListener('click', () => searchCity(els.citySearchInput.value));
+      els.citySearchInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') searchCity(els.citySearchInput.value);
+      });
+      els.autoLocBtn.addEventListener('click', () => detectIPLocation(true));
+
+      els.detectBtn.addEventListener('click', handleCameraSearch);
+      els.cameraSearchInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') handleCameraSearch();
+      });
+
+      els.calcCrop.addEventListener('input', updateCalculator);
+      els.calcPitch.addEventListener('input', updateCalculator);
+      els.calcFL.addEventListener('input', updateCalculator);
+      els.calcAperture.addEventListener('change', updateCalculator);
+      els.calcPhoneMode.addEventListener('change', updateCalculator);
+
+      els.cameraSearchInput.value = 'Lumix GX9';
+      handleCameraSearch();
+
+      if (!loadSavedLocation()) {
+        detectIPLocation(false);
+      } else {
+        fetchWeather();
+      }
+    })();
+  </script>
+</body>
+</html>
